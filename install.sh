@@ -1,11 +1,11 @@
-#!/usr/bin/env bash
+echo #!/usr/bin/env bash
 
 currentuser=$(users | awk '{print $1}')
 
 function run-in-user-session() {
     _display_id=":$(find /tmp/.X11-unix/* | sed 's#/tmp/.X11-unix/X##' | head -n 1)"
-    _username=$(who | grep "($_display_id)" | awk '{print $1}')
-    _user_id=$(id -u "$_username")
+    _user_id=$(who | grep "($_display_id)" | awk '{print $1}')
+    _username=$(id -nu "$_user_id")
     _environment=("DISPLAY=$_display_id" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_user_id/bus")
     sudo -Hu "$_username" env "${_environment[@]}" "$@"
 }
@@ -42,6 +42,9 @@ install-package libwbclient0
 install-package winbind
 install-package libnss-winbind
 touch /etc/libuser.conf
+mkdir -p /var/lib/samba/usershares/
+usermod -aG sambashare $currentuser
+chown root:sambashare /var/lib/samba/usershares/
 chmod 0777 -Rf /var/lib/samba/usershares
 files=$(ls -1 /var/lib/samba/usershares)
 if [ "$files" != """" ]; then
@@ -83,47 +86,6 @@ cat <<'EOF'> /home/$currentuser/.var/app/tv.kodi.Kodi/data/userdata/keymaps/keyb
   </global>
 </keymap>
 EOF
-}
-
-function get-php() {
-echo -e '\033[1;33mInstalling \033[1;34mApache\033[0m'
-install-package apache2
-echo -e '\033[1;33mInstalling \033[1;34mPHP 7.4\033[0m'
-add-apt-repository -y ppa:ondrej/php
-apt-get --allow-releaseinfo-change -y -qq update >/dev/null
-install-package php7.4
-install-package php7.4-cli
-install-package php7.4-json
-install-package php7.4-common
-install-package php7.4-mysql
-install-package php7.4-zip
-install-package php7.4-gd
-install-package php7.4-mbstring
-install-package php7.4-curl
-install-package php7.4-xml
-install-package php7.4-bcmath
-install-package php7.4-opcache
-install-package php7.4-fpm
-install-package php7.4-intl
-install-package php7.4-xml
-install-package php7.4-bz2
-install-package php7.4-cgi
-install-package libapache2-mod-php7.4
-a2enmod php7.4
-update-alternatives --set php /usr/bin/php7.4
-update-alternatives --set phar /usr/bin/phar7.4
-update-alternatives --set phar.phar /usr/bin/phar.phar7.4
-chmod -Rf 0777 /var/www/html
-rm -r -f /var/www/html/*
-unzip -o -q files/navphp4.45.zip -d/var/www/html
-cat <<'EOF' > /var/www/html/.htaccess
-php_value upload_max_filesize 4.0G
-php_value post_max_size 4.2G
-php_value memory_limit -1
-EOF
-sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
-sed -i 's/Restart=on-abort/Restart=always/g' /lib/systemd/system/apache2.service
-systemctl -q enable apache2
 }
 
 function get-krusader() {
@@ -291,6 +253,7 @@ ${color ddaa00}System Log Messages
 ${color}${font Arial:size=7}${execi 5 tail -n2 /var/log/syslog | fold -s -w70 }$font
 ]]
 EOF
+mkdir -p /home/$currentuser/.config/autostart
 cat <<'EOF' > /home/$currentuser/.config/autostart/conky.desktop
 [Desktop Entry]
 Type=Application
@@ -425,7 +388,6 @@ install-package default-jre
 install-package gedit
 install-package libc6
 install-package libgd3
-install-package deborphan
 install-package lsscsi
 install-package moreutils
 install-package pavucontrol
@@ -472,8 +434,9 @@ else
 	server string = %h server (Samba, Ubuntu)
 	socket options = TCP_NODELAY IPTOS_LOWDELAY
 	unix password sync = Yes
+    usershare max shares = 100
 	usershare allow guests = Yes
-	usershare owner only = No
+	usershare owner only = False
 	wins support = yes
 	local master = yes
 	preferred master = yes
@@ -524,13 +487,12 @@ fi
 # Start Process...
 get-perl
 get-kodi
-get-php
 get-krusader
 get-conky
 get-clamav
 fix-desktop-error
 bootdrivelabel
-desktop-settings
+## desktop-settings
 
 ## login interactively without entering your password
 groupadd -r nopasswdlogin
