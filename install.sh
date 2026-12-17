@@ -492,7 +492,7 @@ get-conky
 get-clamav
 fix-desktop-error
 bootdrivelabel
-## desktop-settings
+desktop-settings
 
 ## login interactively without entering your password
 groupadd -r nopasswdlogin
